@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- <link rel="icon" type="image/svg+xml" href="/vite.svg" /> -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kisan Sadhan</title>
+
+    <style>
+      /* reserved for global overrides */
+    </style>
+    <script>
+      // Ensure the Google callback exists before the script loads
+      function loadGoogleTranslate() {
+        function init() {
+          var el = document.getElementById('google_translate_navbar');
+          if (el && window.google && window.google.translate) {
+            new window.google.translate.TranslateElement({ pageLanguage: 'en' }, 'google_translate_navbar');
+            return;
+          }
+          setTimeout(init, 250);
+        }
+        init();
+      }
+    </script>
+    <!-- Google Translate Script -->
+    <script src="https://translate.google.com/translate_a/element.js?cb=loadGoogleTranslate"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

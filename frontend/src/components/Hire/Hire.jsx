@@ -1,0 +1,223 @@
+import React, { useState } from "react";
+import "./Hire.css";
+
+const initialState = {
+  title: "",
+  category: "Tractor",
+  description: "",
+  pricePerDay: "",
+  location: "",
+  availabilityStart: "",
+  availabilityEnd: "",
+  specs: {},
+  images: [],
+};
+
+const categories = [
+  "Tractor",
+  "Rotavator",
+  "Harvester",
+  "Sprayer",
+  "Seed Drill",
+  "Trailer",
+];
+
+// Dynamic specification schema by category
+const SPEC_FIELDS = {
+  Tractor: [
+    { name: "brand", label: "Brand", type: "text" },
+    { name: "model", label: "Model", type: "text" },
+    { name: "year", label: "Year", type: "number", min: 1990, max: 2099 },
+    { name: "powerHp", label: "Power (HP)", type: "number", min: 0 },
+    { name: "fuelType", label: "Fuel Type", type: "select", options: ["Diesel", "Petrol", "Electric"] },
+    { name: "attachments", label: "Attachments Included", type: "text", placeholder: "e.g., Rotavator, Trolley" },
+  ],
+  Rotavator: [
+    { name: "brand", label: "Brand", type: "text" },
+    { name: "model", label: "Model", type: "text" },
+    { name: "workingWidth", label: "Working Width (ft)", type: "number", min: 0 },
+    { name: "blades", label: "Blades (count)", type: "number", min: 0 },
+    { name: "powerReqHp", label: "Power Required (HP)", type: "number", min: 0 },
+  ],
+  Harvester: [
+    { name: "brand", label: "Brand", type: "text" },
+    { name: "model", label: "Model", type: "text" },
+    { name: "cropType", label: "Crop Type", type: "text", placeholder: "e.g., Wheat, Paddy" },
+    { name: "cuttingWidth", label: "Cutting Width (ft)", type: "number", min: 0 },
+  ],
+  Sprayer: [
+    { name: "capacityL", label: "Capacity (L)", type: "number", min: 0 },
+    { name: "pumpType", label: "Pump Type", type: "text", placeholder: "e.g., Diaphragm" },
+    { name: "powerSource", label: "Power Source", type: "select", options: ["Manual", "Battery", "PTO"] },
+  ],
+  "Seed Drill": [
+    { name: "rows", label: "Rows", type: "number", min: 1 },
+    { name: "rowSpacingCm", label: "Row Spacing (cm)", type: "number", min: 0 },
+    { name: "powerReqHp", label: "Power Required (HP)", type: "number", min: 0 },
+  ],
+  Trailer: [
+    { name: "capacityTons", label: "Capacity (tons)", type: "number", min: 0 },
+    { name: "axle", label: "Axle", type: "select", options: ["Single", "Double", "Triple"] },
+    { name: "tipping", label: "Tipping", type: "select", options: ["None", "Single", "Three-way"] },
+  ],
+};
+
+const Hire = () => {
+  const [form, setForm] = useState(initialState);
+  const [previews, setPreviews] = useState([]);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    // Reset specs when category changes to match new schema
+    if (name === "category") {
+      setForm({ ...form, category: value, specs: {} });
+      return;
+    }
+    setForm({ ...form, [name]: value });
+  };
+
+  const handleSpecsChange = (e) => {
+    const { name, value } = e.target;
+    setForm({ ...form, specs: { ...form.specs, [name]: value } });
+  };
+
+  const handleImages = (e) => {
+    const files = Array.from(e.target.files || []);
+    setForm({ ...form, images: files });
+    const urls = files.map((file) => URL.createObjectURL(file));
+    setPreviews(urls);
+  };
+
+  const resetForm = () => {
+    setForm(initialState);
+    setPreviews([]);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    // Demo persistence to localStorage for dashboard
+    const existing = JSON.parse(localStorage.getItem("my_listings") || "[]");
+    const newItem = { ...form, id: Date.now(), createdAt: new Date().toISOString(), preview: previews[0] || null };
+    localStorage.setItem("my_listings", JSON.stringify([newItem, ...existing]));
+    alert("Equipment listing saved.");
+    setSubmitting(false);
+    resetForm();
+  };
+
+  return (
+    <div className="hire-container">
+      <div className="hire-header">
+        <h1>List Your Equipment</h1>
+        <p>Earn by renting out your farm equipment. Fill the details below.</p>
+      </div>
+
+      <form className="hire-form" onSubmit={handleSubmit}>
+        <section className="card">
+          <h2 className="card-title">Basic Details</h2>
+          <div className="grid two">
+            <div className="field">
+              <label>Title</label>
+              <input name="title" value={form.title} onChange={handleChange} placeholder="e.g., John Deere 5050D" required />
+            </div>
+            <div className="field">
+              <label>Category</label>
+              <select name="category" value={form.category} onChange={handleChange}>
+                {categories.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="field">
+            <label>Description</label>
+            <textarea name="description" value={form.description} onChange={handleChange} placeholder="Condition, usage, included attachments, etc." rows={4} />
+          </div>
+        </section>
+
+        <section className="card">
+          <h2 className="card-title">Pricing & Availability</h2>
+          <div className="grid three">
+            <div className="field">
+              <label>Price per day (₹)</label>
+              <input name="pricePerDay" type="number" min="0" value={form.pricePerDay} onChange={handleChange} placeholder="e.g., 1500" required />
+            </div>
+            <div className="field">
+              <label>Available from</label>
+              <input name="availabilityStart" type="date" value={form.availabilityStart} onChange={handleChange} required />
+            </div>
+            <div className="field">
+              <label>Available until</label>
+              <input name="availabilityEnd" type="date" value={form.availabilityEnd} onChange={handleChange} required />
+            </div>
+          </div>
+        </section>
+
+        <section className="card">
+          <h2 className="card-title">Location</h2>
+          <div className="grid two">
+            <div className="field">
+              <label>Location</label>
+              <input name="location" value={form.location} onChange={handleChange} placeholder="Village / City, District" required />
+            </div>
+          </div>
+        </section>
+
+        <section className="card">
+          <h2 className="card-title">Specifications</h2>
+          <div className={`grid ${SPEC_FIELDS[form.category]?.length > 6 ? "four" : SPEC_FIELDS[form.category]?.length > 3 ? "three" : "two"}`}>
+            {SPEC_FIELDS[form.category]?.map((f) => (
+              <div key={f.name} className="field">
+                <label>{f.label}</label>
+                {f.type === "select" ? (
+                  <select name={f.name} value={form.specs[f.name] || (f.options?.[0] || "")} onChange={handleSpecsChange}>
+                    {f.options?.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    name={f.name}
+                    type={f.type || "text"}
+                    value={form.specs[f.name] || ""}
+                    onChange={handleSpecsChange}
+                    placeholder={f.placeholder || ""}
+                    min={f.min}
+                    max={f.max}
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="card">
+          <h2 className="card-title">Photos</h2>
+          <div className="field">
+            <label>Upload images (up to 6)</label>
+            <input type="file" accept="image/*" multiple onChange={handleImages} />
+          </div>
+          {previews.length > 0 && (
+            <div className="preview-grid">
+              {previews.slice(0, 6).map((src, idx) => (
+                <div key={idx} className="preview-item">
+                  <img src={src} alt={`preview-${idx}`} />
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="actions">
+          <button type="button" className="btn secondary" onClick={resetForm} disabled={submitting}>Reset</button>
+          <button type="submit" className="btn primary" disabled={submitting}>{submitting ? "Saving..." : "Post Equipment"}</button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export default Hire;
+
+
