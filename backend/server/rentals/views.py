@@ -1,9 +1,11 @@
 from datetime import date
-from django.db.models import Count, Q
+from django.db.models import Count, Q, Min
+from django.db import models
 from rest_framework import viewsets, mixins, status
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 from .models import Equipment, Booking
 from .serializers import (
@@ -24,6 +26,7 @@ class EquipmentViewSet(
     queryset = Equipment.objects.filter(is_active=True).order_by("name")
     serializer_class = EquipmentSerializer
     permission_classes = [AllowAny]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     @action(detail=True, methods=["get"], url_path="availability", permission_classes=[AllowAny])
     def availability(self, request, pk=None):
@@ -33,18 +36,88 @@ class EquipmentViewSet(
         start_date = serializer.validated_data["start_date"]
         end_date = serializer.validated_data["end_date"]
 
-        overlapping = Booking.objects.filter(
+        # Get all overlapping bookings
+        overlapping_bookings = Booking.objects.filter(
             equipment=equipment,
             start_date__lte=end_date,
             end_date__gte=start_date,
-        ).count()
-        available_quantity = max(equipment.stock - overlapping, 0)
+        )
+        
+        # Calculate available quantity
+        overlapping_count = overlapping_bookings.count()
+        available_quantity = max(equipment.stock - overlapping_count, 0)
+        
+        # Compute next free window (start and end) relative to a reference date
+        # Reference date: the requested start_date within the equipment's availability window
+        from datetime import timedelta
+        ref = start_date
+        if equipment.availability_start and ref < equipment.availability_start:
+            ref = equipment.availability_start
+        if equipment.availability_end and ref > equipment.availability_end:
+            ref = equipment.availability_end
+
+        # Get all bookings for the equipment, ordered by start
+        all_bookings = (
+            Booking.objects.filter(equipment=equipment)
+            .order_by("start_date")
+            .values("start_date", "end_date")
+        )
+
+        next_window_start = None
+        next_window_end = None
+
+        # Helper to clamp dates within equipment overall availability
+        def clamp_within_window(d):
+            if equipment.availability_start and d < equipment.availability_start:
+                return equipment.availability_start
+            if equipment.availability_end and d > equipment.availability_end:
+                return equipment.availability_end
+            return d
+
+        # Find if ref falls inside a booking; if so, free starts the day after that booking ends
+        covering_booking = None
+        for b in all_bookings:
+            if b["start_date"] <= ref <= b["end_date"]:
+                covering_booking = b
+                break
+
+        if covering_booking:
+            candidate_start = covering_booking["end_date"] + timedelta(days=1)
+        else:
+            candidate_start = ref
+
+        candidate_start = clamp_within_window(candidate_start)
+
+        # Find the next booking that starts after candidate_start to bound the free window
+        next_blocking = None
+        for b in all_bookings:
+            if b["start_date"] > candidate_start:
+                next_blocking = b
+                break
+
+        if next_blocking:
+            candidate_end = next_blocking["start_date"] - timedelta(days=1)
+        else:
+            candidate_end = equipment.availability_end or end_date
+
+        if candidate_end and candidate_start and candidate_start <= candidate_end:
+            next_window_start = candidate_start
+            next_window_end = candidate_end
+        
         return Response({
             "equipment_id": equipment.id,
             "start_date": start_date,
             "end_date": end_date,
             "available": available_quantity > 0,
             "available_quantity": available_quantity,
+            "total_stock": equipment.stock,
+            "booked_quantity": overlapping_count,
+            # Backward compat single date and the new explicit window
+            "next_available_date": (next_window_start.isoformat() if next_window_start else None),
+            "next_window_start": (next_window_start.isoformat() if next_window_start else None),
+            "next_window_end": (next_window_end.isoformat() if next_window_end else None),
+            "equipment_availability_start": equipment.availability_start,
+            "equipment_availability_end": equipment.availability_end,
         })
 
     def get_permissions(self):

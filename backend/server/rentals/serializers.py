@@ -4,6 +4,7 @@ from .models import Equipment, Booking
 
 class EquipmentSerializer(serializers.ModelSerializer):
     owner_name = serializers.SerializerMethodField()
+    image_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Equipment
@@ -18,6 +19,7 @@ class EquipmentSerializer(serializers.ModelSerializer):
             "daily_price",
             "stock",
             "image_url",
+            "image",
             "availability_start",
             "availability_end",
             "is_active",
@@ -26,6 +28,15 @@ class EquipmentSerializer(serializers.ModelSerializer):
 
     def get_owner_name(self, obj):
         return getattr(obj.owner, "email", None) or getattr(obj.owner, "username", None)
+    
+    def get_image_url(self, obj):
+        """Return the image URL - either from uploaded file or from image_url field"""
+        if obj.image:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.image.url)
+            return obj.image.url
+        return obj.image_url
 
 
 class AvailabilityQuerySerializer(serializers.Serializer):

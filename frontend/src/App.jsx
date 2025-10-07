@@ -44,6 +44,7 @@ import BookingAgreement from "./components/BookingAgreement/BookingAgreement";
 import Payment from "./components/Payment/Payment";
 import PaymentSuccess from "./components/PaymentSuccess/PaymentSuccess";
 import Contact from "./components/Contact/Contact";
+import Chatbot from "./components/Chatbot/Chatbot";
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -73,6 +74,7 @@ function App() {
             <Route path="/payment-success" element={<PaymentSuccess />} />
             <Route path="/contact" element={<Contact />} />
           </Routes>
+          <Chatbot />
         </>
       )}
     </div>

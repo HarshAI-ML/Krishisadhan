@@ -128,27 +128,36 @@ const Hire = () => {
       // Check if user is logged in
       const token = localStorage.getItem('access_token');
       
-      // Prepare equipment data
-      const equipmentData = {
-        name: form.title,
-        description: form.description,
-        category: form.category,
-        location: form.location,
-        daily_price: parseFloat(form.pricePerDay),
-        stock: parseInt(form.quantity) || 1,
-        image_url: previews[0] || '', // Use first preview or empty string
-        availability_start: form.availabilityStart,
-        availability_end: form.availabilityEnd,
-        is_active: true
-      };
-
-      console.log('Submitting equipment data:', equipmentData);
-
       // Try to submit to Django database first
       let databaseSuccess = false;
       if (token) {
         try {
-          const response = await rentalsAPI.createEquipment(equipmentData);
+          // Create FormData for file upload
+          const formData = new FormData();
+          formData.append('name', form.title);
+          formData.append('description', form.description);
+          formData.append('category', form.category);
+          formData.append('location', form.location);
+          formData.append('daily_price', parseFloat(form.pricePerDay));
+          formData.append('stock', parseInt(form.quantity) || 1);
+          formData.append('availability_start', form.availabilityStart);
+          formData.append('availability_end', form.availabilityEnd);
+          formData.append('is_active', 'true');
+          
+          // Add image file if available
+          if (form.images && form.images.length > 0) {
+            formData.append('image', form.images[0]);
+          }
+
+          console.log('Submitting equipment data with FormData');
+
+          const response = await fetch('http://localhost:8000/api/rentals/equipment/', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+            },
+            body: formData
+          });
           
           if (response && response.ok) {
             const responseData = await response.json();

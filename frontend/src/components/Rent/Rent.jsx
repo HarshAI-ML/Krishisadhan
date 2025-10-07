@@ -12,9 +12,10 @@ const Rent = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [datesById, setDatesById] = useState({}); // { [id]: { start: yyyy-mm-dd, end: yyyy-mm-dd, availableQty?: number } }
+  const [datesById, setDatesById] = useState({}); // { [id]: { start: yyyy-mm-dd, end: yyyy-mm-dd, availableQty?: number, nextAvailableDate?: string } }
   const [cart, setCart] = useState([]); // [{ equipment, name, start_date, end_date }]
   const [message, setMessage] = useState("");
+  const [availabilityData, setAvailabilityData] = useState({}); // Store detailed availability info
 
   const load = async () => {
     setLoading(true); setError("");
@@ -122,6 +123,18 @@ const Rent = () => {
   // Auto-load all equipment on first render (no filters)
   useEffect(() => { load(); }, []);
 
+  // Auto-check availability when cart changes
+  useEffect(() => {
+    // Re-check availability for all items when cart changes
+    items.forEach(item => {
+      const d = datesById[item.id];
+      if (d && d.start && d.end) {
+        // Small delay to avoid too many API calls
+        setTimeout(() => checkAvailability(item), 100);
+      }
+    });
+  }, [cart]);
+
   const updateDate = (id, key, value) => setDatesById((m) => ({ ...m, [id]: { start: m[id]?.start || iso(today), end: m[id]?.end || iso(today), ...m[id], [key]: value } }));
 
   const checkAvailability = async (it) => {
@@ -130,27 +143,119 @@ const Rent = () => {
       const res = await rentalsAPI.availability(it.id, d.start, d.end);
       if (res && res.ok) {
         const data = await res.json();
-        setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty: data.available_quantity } }));
+        // Store detailed availability data
+        setAvailabilityData(prev => ({
+          ...prev,
+          [it.id]: data
+        }));
+        setDatesById((m)=>({ 
+          ...m, 
+          [it.id]: { 
+            ...d, 
+            availableQty: data.available_quantity,
+            nextAvailableDate: data.next_available_date,
+            nextWindowStart: data.next_window_start,
+            nextWindowEnd: data.next_window_end,
+            totalStock: data.total_stock,
+            bookedQuantity: data.booked_quantity
+          } 
+        }));
       } else {
         // Fallback for sample data - simulate availability
         const availableQty = Math.max(it.stock - 1, 0); // Simulate some bookings
-        setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty } }));
+        setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock } }));
       }
     } catch (error) {
       // Fallback for sample data when API is unavailable
       const availableQty = Math.max(it.stock - 1, 0); // Simulate some bookings
-      setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty } }));
+      setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock } }));
     }
   };
 
   const addToCart = (it) => {
     const d = datesById[it.id] || { start: iso(today), end: iso(today) };
-    if (!d.start || !d.end) return;
+    if (!d.start || !d.end) {
+      setMessage("Please select start and end dates");
+      return;
+    }
+
+    // Check if dates are valid
+    if (new Date(d.start) > new Date(d.end)) {
+      setMessage("Start date cannot be after end date");
+      return;
+    }
+
+    // Check if equipment is available for the selected dates
+    const availableQty = d.availableQty || 0;
+    if (availableQty <= 0) {
+      setMessage("Equipment is not available for the selected dates");
+      return;
+    }
+
+    // Check if already in cart for the same dates
+    const existingCartItem = cart.find(e => 
+      e.equipment === it.id && 
+      e.start_date === d.start && 
+      e.end_date === d.end
+    );
+    
+    if (existingCartItem) {
+      setMessage("This equipment is already in your cart for these dates");
+      return;
+    }
+
+    // Check cart-based availability (how many are already in cart for overlapping dates)
+    const cartOverlaps = cart.filter(cartItem => {
+      if (cartItem.equipment !== it.id) return false;
+      // Check if dates overlap
+      return !(new Date(cartItem.end_date) < new Date(d.start) || 
+               new Date(cartItem.start_date) > new Date(d.end));
+    });
+
+    if (cartOverlaps.length >= availableQty) {
+      setMessage("No more units available for the selected dates (considering items in cart)");
+      return;
+    }
+
     const entry = { equipment: it.id, name: it.name, start_date: d.start, end_date: d.end };
-    setCart((c)=> [entry, ...c.filter(e=>!(e.equipment===entry.equipment && e.start_date===entry.start_date && e.end_date===entry.end_date))]);
+    setCart((c)=> [entry, ...c]);
+    setMessage("Added to cart successfully!");
+    
+    // Clear message after 3 seconds
+    setTimeout(() => setMessage(""), 3000);
   };
 
-  const removeFromCart = (idx) => setCart(cart.filter((_,i)=>i!==idx));
+  const removeFromCart = (idx) => {
+    setCart(cart.filter((_,i)=>i!==idx));
+    setMessage("Item removed from cart");
+    setTimeout(() => setMessage(""), 3000);
+  };
+
+  // Calculate real-time availability considering cart items
+  const getRealTimeAvailability = (it) => {
+    const d = datesById[it.id];
+    if (!d) return { availableQty: 0, cartReserved: 0, totalStock: it.stock };
+    
+    const baseAvailableQty = d.availableQty || 0;
+    const totalStock = d.totalStock || it.stock;
+    
+    // Count how many units are reserved in cart for overlapping dates
+    const cartReserved = cart.filter(cartItem => {
+      if (cartItem.equipment !== it.id) return false;
+      // Check if dates overlap
+      return !(new Date(cartItem.end_date) < new Date(d.start) || 
+               new Date(cartItem.start_date) > new Date(d.end));
+    }).length;
+    
+    const realTimeAvailable = Math.max(baseAvailableQty - cartReserved, 0);
+    
+    return {
+      availableQty: realTimeAvailable,
+      cartReserved: cartReserved,
+      totalStock: totalStock,
+      baseAvailableQty: baseAvailableQty
+    };
+  };
 
   const checkout = async () => {
     setMessage("");
@@ -218,11 +323,59 @@ const Rent = () => {
                     </div>
                     <div className="actions">
                       <button className="btn" onClick={()=>checkAvailability(it)}>Check Availability</button>
-                      <button className="btn primary" onClick={()=>addToCart(it)}>Add to Cart</button>
+                      {(() => {
+                        const realTimeAvail = getRealTimeAvailability(it);
+                        const isAvailable = realTimeAvail.availableQty > 0;
+                        const d = datesById[it.id];
+                        
+                        return (
+                          <button 
+                            className={`btn ${isAvailable ? 'primary' : 'secondary'}`} 
+                            onClick={()=>addToCart(it)}
+                            disabled={!isAvailable}
+                          >
+                            {isAvailable ? 'Add to Cart' : 'Out of Stock'}
+                          </button>
+                        );
+                      })()}
                     </div>
-                    {typeof datesById[it.id]?.availableQty === 'number' && (
-                      <div className="muted">Available: {datesById[it.id].availableQty}</div>
-                    )}
+                    
+                    {/* Enhanced availability display */}
+                    {(() => {
+                      const realTimeAvail = getRealTimeAvailability(it);
+                      const d = datesById[it.id];
+                      
+                      if (typeof realTimeAvail.availableQty === 'number') {
+                        return (
+                          <div className="availability-info">
+                            <div className="muted">
+                              <strong>Available:</strong> {realTimeAvail.availableQty} of {realTimeAvail.totalStock} units
+                            </div>
+                            {realTimeAvail.cartReserved > 0 && (
+                              <div className="muted" style={{color: '#f59e0b'}}>
+                                {realTimeAvail.cartReserved} reserved in cart
+                              </div>
+                            )}
+                            {d?.nextWindowStart && d?.nextWindowEnd && (
+                              <div className="muted" style={{color: '#10b981'}}>
+                                Next free window: {new Date(d.nextWindowStart).toLocaleDateString()} - {new Date(d.nextWindowEnd).toLocaleDateString()}
+                              </div>
+                            )}
+                            {!d?.nextWindowStart && d?.nextAvailableDate && realTimeAvail.availableQty === 0 && (
+                              <div className="muted" style={{color: '#10b981'}}>
+                                Next available: {new Date(d.nextAvailableDate).toLocaleDateString()}
+                              </div>
+                            )}
+                            {it.availability_start && it.availability_end && (
+                              <div className="muted" style={{fontSize: '12px'}}>
+                                Equipment available: {new Date(it.availability_start).toLocaleDateString()} - {new Date(it.availability_end).toLocaleDateString()}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
                   </div>
                 </div>
               ))}

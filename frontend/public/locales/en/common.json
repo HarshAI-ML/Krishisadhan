@@ -9,6 +9,14 @@
       "contact": "Contact Us",
       "signup":"Signup",
       "login":"Login"
+    },
+    "chatbot": {
+      "title": "Krishisadhan Assistant",
+      "status": "Online",
+      "welcome": "Hello! How can I help you today? Choose from the questions below or type your own question.",
+      "placeholder": "Type your question...",
+      "quickQuestions": "Quick Questions:",
+      "chat": "Chat"
     }
   }
   
