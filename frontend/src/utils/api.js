@@ -77,6 +77,11 @@ export const rentalsAPI = {
     const qs = q ? `?${q}` : '';
     return apiCall(`/rentals/equipment/${qs}`);
   },
+  createEquipment: (equipmentData) =>
+    apiCall('/rentals/equipment/', {
+      method: 'POST',
+      body: JSON.stringify(equipmentData),
+    }),
   availability: (equipmentId, startDate, endDate) =>
     apiCall(`/rentals/equipment/${equipmentId}/availability/?start_date=${startDate}&end_date=${endDate}`),
   createBooking: (payload) =>

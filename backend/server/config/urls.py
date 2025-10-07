@@ -16,11 +16,24 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.urls import path, include
+from django.http import JsonResponse
 
+def home_view(request):
+    return JsonResponse({
+        'message': 'Krishisadhan API is running!',
+        'endpoints': {
+            'admin': '/admin/',
+            'auth_signup': '/api/auth/signup/',
+            'auth_login': '/api/auth/login/',
+            'auth_refresh': '/api/auth/refresh/',
+            'auth_me': '/api/auth/me/',
+            'rentals': '/api/rentals/'
+        }
+    })
 
 urlpatterns = [
+    path("", home_view, name="home"),
     path("admin/", admin.site.urls),
     path("api/", include("users.urls")),
     path("api/rentals/", include("rentals.urls")),
-    
 ]

@@ -39,6 +39,11 @@ import Signup from "./components/signup/signup"; // Import Signup component
 import "./App.css";
 import About from "./components/About/about";
 import Login from "./components/login/login";
+import News from "./components/News/News";
+import BookingAgreement from "./components/BookingAgreement/BookingAgreement";
+import Payment from "./components/Payment/Payment";
+import PaymentSuccess from "./components/PaymentSuccess/PaymentSuccess";
+import Contact from "./components/Contact/Contact";
 
 function App() {
   const [loading, setLoading] = useState(true);
@@ -62,6 +67,11 @@ function App() {
             <Route path="/signup" element={<Signup />} />
             <Route path="/about" element={<About/>}/>
             <Route path="/login" element={<Login />} />
+            <Route path="/news" element={<News />} />
+            <Route path="/booking-agreement" element={<BookingAgreement />} />
+            <Route path="/payment" element={<Payment />} />
+            <Route path="/payment-success" element={<PaymentSuccess />} />
+            <Route path="/contact" element={<Contact />} />
           </Routes>
         </>
       )}

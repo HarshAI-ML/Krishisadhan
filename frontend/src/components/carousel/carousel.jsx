@@ -11,8 +11,8 @@ const ImageCarousel = () => {
         <h1 className="hero-title">Smart Farming, Simple Rentals</h1>
         <p className="hero-subtitle">Find, hire, or list farm equipment in minutes.</p>
         <div className="hero-ctas">
-          <Link className="hero-cta primary" to="/hire">Explore Equipment</Link>
-          <Link className="hero-cta secondary" to="/rent">List Your Equipment</Link>
+          <Link className="hero-cta primary" to="/rent">Explore Equipment</Link>
+          <Link className="hero-cta secondary" to="/hire">List Your Equipment</Link>
         </div>
       </div>
       <Carousel

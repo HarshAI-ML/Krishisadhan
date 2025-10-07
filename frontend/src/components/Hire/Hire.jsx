@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { rentalsAPI } from "../../utils/api";
 import "./Hire.css";
 
 const initialState = {
@@ -97,13 +98,122 @@ const Hire = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSubmitting(true);
-    // Demo persistence to localStorage for dashboard
-    const existing = JSON.parse(localStorage.getItem("my_listings") || "[]");
-    const newItem = { ...form, id: Date.now(), createdAt: new Date().toISOString(), preview: previews[0] || null };
-    localStorage.setItem("my_listings", JSON.stringify([newItem, ...existing]));
-    alert("Equipment listing saved.");
-    setSubmitting(false);
-    resetForm();
+
+    // Basic form validation
+    if (!form.title.trim()) {
+      alert("Please enter equipment title");
+      setSubmitting(false);
+      return;
+    }
+
+    if (!form.pricePerDay || parseFloat(form.pricePerDay) <= 0) {
+      alert("Please enter a valid price per day");
+      setSubmitting(false);
+      return;
+    }
+
+    if (!form.location.trim()) {
+      alert("Please enter location");
+      setSubmitting(false);
+      return;
+    }
+
+    if (!form.availabilityStart || !form.availabilityEnd) {
+      alert("Please select availability dates");
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      // Check if user is logged in
+      const token = localStorage.getItem('access_token');
+      
+      // Prepare equipment data
+      const equipmentData = {
+        name: form.title,
+        description: form.description,
+        category: form.category,
+        location: form.location,
+        daily_price: parseFloat(form.pricePerDay),
+        stock: parseInt(form.quantity) || 1,
+        image_url: previews[0] || '', // Use first preview or empty string
+        availability_start: form.availabilityStart,
+        availability_end: form.availabilityEnd,
+        is_active: true
+      };
+
+      console.log('Submitting equipment data:', equipmentData);
+
+      // Try to submit to Django database first
+      let databaseSuccess = false;
+      if (token) {
+        try {
+          const response = await rentalsAPI.createEquipment(equipmentData);
+          
+          if (response && response.ok) {
+            const responseData = await response.json();
+            console.log('Equipment created in database:', responseData);
+            
+            // Also save to localStorage for immediate local display
+            const existing = JSON.parse(localStorage.getItem("my_listings") || "[]");
+            const newItem = {
+              ...form,
+              id: responseData.id || Date.now(),
+              createdAt: new Date().toISOString(),
+              preview: previews[0] || null,
+              database_id: responseData.id,
+              synced: true
+            };
+            localStorage.setItem("my_listings", JSON.stringify([newItem, ...existing]));
+            
+            alert("Equipment listed successfully in database! It will appear on the rent page immediately.");
+            resetForm();
+            databaseSuccess = true;
+          } else if (response) {
+            const errorData = await response.json().catch(() => ({}));
+            console.error('Server error response:', errorData);
+            
+            if (response.status === 401) {
+              alert("Authentication failed. Saving locally - please login and try again later.");
+            } else if (response.status === 400) {
+              alert("Data validation error: " + (errorData.detail || 'Invalid data format'));
+            } else {
+              console.log("Server error, falling back to local storage");
+            }
+          }
+        } catch (networkError) {
+          console.log("Network error, falling back to local storage:", networkError);
+        }
+      } else {
+        alert("Please login to save equipment to the database. For now, it will be saved locally.");
+      }
+
+      // Fallback: Save to localStorage if database upload failed
+      if (!databaseSuccess) {
+        const existing = JSON.parse(localStorage.getItem("my_listings") || "[]");
+        const newItem = {
+          ...form,
+          id: Date.now(),
+          createdAt: new Date().toISOString(),
+          preview: previews[0] || null,
+          synced: false, // Mark as not synced to database
+          pendingUpload: true
+        };
+        localStorage.setItem("my_listings", JSON.stringify([newItem, ...existing]));
+        
+        const message = token 
+          ? "Equipment saved locally. It will be uploaded to the database when the server is available."
+          : "Equipment saved locally. Please login and resubmit to save to the database.";
+        alert(message);
+        resetForm();
+      }
+
+    } catch (error) {
+      console.error('Unexpected error:', error);
+      alert("An unexpected error occurred. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

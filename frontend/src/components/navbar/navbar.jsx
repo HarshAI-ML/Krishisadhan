@@ -38,13 +38,7 @@ const Navbar = () => {
                     <Link to="/rent">{t("navbar.rent")}</Link>
                 </li>
                 <li>
-                    <Link to="/partnerships">{t("navbar.partnerships")}</Link>
-                </li>
-                <li>
-                    <Link to="/fpo">{t("navbar.fpo")}</Link>
-                </li>
-                <li>
-                    <Link to="/newsroom">{t("navbar.newsroom")}</Link>
+                    <Link to="/news">{t("navbar.newsroom")}</Link>
                 </li>
                 <li>
                     <Link to="/contact">{t("navbar.contact")}</Link>
