@@ -137,6 +137,20 @@ const Payment = () => {
       
       await Promise.all(bookingPromises);
       
+      // Persist confirmed bookings locally for availability adjustments on Rent page
+      try {
+        const existingConfirmed = JSON.parse(localStorage.getItem('confirmed_bookings') || '[]');
+        const newConfirmed = paymentBreakdown.items.map(item => ({
+          equipment: item.equipment,
+          start_date: item.start_date,
+          end_date: item.end_date,
+          created_at: new Date().toISOString(),
+        }));
+        localStorage.setItem('confirmed_bookings', JSON.stringify([...existingConfirmed, ...newConfirmed]));
+      } catch (e) {
+        // Ignore localStorage errors to not block payment success flow
+      }
+
       // Store payment details in localStorage for dashboard
       const paymentRecord = {
         id: Date.now(),

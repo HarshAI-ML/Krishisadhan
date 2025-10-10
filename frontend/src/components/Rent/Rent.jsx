@@ -17,6 +17,59 @@ const Rent = () => {
   const [message, setMessage] = useState("");
   const [availabilityData, setAvailabilityData] = useState({}); // Store detailed availability info
 
+  const getAdjustedAvailabilityWindow = (it) => {
+    if (!it.availability_start || !it.availability_end) return null;
+    try {
+      const confirmed = JSON.parse(localStorage.getItem('confirmed_bookings') || '[]');
+      const bookings = confirmed
+        .filter(b => b.equipment === it.id)
+        .map(b => ({ s: new Date(b.start_date), e: new Date(b.end_date) }))
+        .sort((a,b)=> a.s - b.s);
+
+      const availStart = new Date(it.availability_start);
+      const availEnd = new Date(it.availability_end);
+      if (bookings.length === 0) return { start: availStart, end: availEnd };
+
+      // Merge overlapping bookings to a single last end inside the availability window
+      let latestEnd = null;
+      for (const seg of bookings) {
+        // Ignore bookings fully outside the window
+        if (seg.e < availStart || seg.s > availEnd) continue;
+        const segStart = seg.s < availStart ? availStart : seg.s;
+        const segEnd = seg.e > availEnd ? availEnd : seg.e;
+        if (!latestEnd) {
+          latestEnd = segEnd;
+          continue;
+        }
+        if (segStart <= latestEnd) {
+          if (segEnd > latestEnd) latestEnd = segEnd;
+        } else {
+          // Non-overlapping later segment, we only care about the furthest end
+          if (segEnd > latestEnd) latestEnd = segEnd;
+        }
+      }
+
+      if (!latestEnd) return { start: availStart, end: availEnd };
+
+      const nextStart = new Date(latestEnd);
+      nextStart.setDate(nextStart.getDate() + 1); // day after the last booked day
+      if (nextStart > availEnd) return null; // no remaining window
+      return { start: nextStart, end: availEnd };
+    } catch {
+      return null;
+    }
+  };
+
+  const isWithinAvailabilityWindow = (it, startIso, endIso) => {
+    if (!startIso || !endIso) return false;
+    const adjusted = getAdjustedAvailabilityWindow(it);
+    const itemStart = adjusted?.start ? iso(adjusted.start) : (it.availability_start ? iso(it.availability_start) : undefined);
+    const itemEnd = adjusted?.end ? iso(adjusted.end) : (it.availability_end ? iso(it.availability_end) : undefined);
+    if (itemStart && startIso < itemStart) return false;
+    if (itemEnd && endIso > itemEnd) return false;
+    return true;
+  };
+
   const load = async () => {
     setLoading(true); setError("");
     try {
@@ -135,7 +188,34 @@ const Rent = () => {
     });
   }, [cart]);
 
-  const updateDate = (id, key, value) => setDatesById((m) => ({ ...m, [id]: { start: m[id]?.start || iso(today), end: m[id]?.end || iso(today), ...m[id], [key]: value } }));
+  const updateDate = (id, key, value) => {
+    setDatesById((prevById) => {
+      const todayIso = iso(today);
+      const current = prevById[id] || { start: todayIso, end: todayIso };
+      let nextStart = current.start || todayIso;
+      let nextEnd = current.end || todayIso;
+
+      if (key === 'start') {
+        // Clamp start to today or later
+        nextStart = value < todayIso ? todayIso : value;
+        // Ensure end is not before start
+        if (!nextEnd || nextEnd < nextStart) nextEnd = nextStart;
+      } else if (key === 'end') {
+        // Desired end, clamped to at least today and at least start
+        const minEnd = (current.start && current.start > todayIso) ? current.start : todayIso;
+        nextEnd = value < minEnd ? minEnd : value;
+      }
+
+      return {
+        ...prevById,
+        [id]: {
+          ...current,
+          start: nextStart,
+          end: nextEnd
+        }
+      };
+    });
+  };
 
   const checkAvailability = async (it) => {
     const d = datesById[it.id] || { start: iso(today), end: iso(today) };
@@ -157,18 +237,19 @@ const Rent = () => {
             nextWindowStart: data.next_window_start,
             nextWindowEnd: data.next_window_end,
             totalStock: data.total_stock,
-            bookedQuantity: data.booked_quantity
+            bookedQuantity: data.booked_quantity,
+            checked: true
           } 
         }));
       } else {
         // Fallback for sample data - simulate availability
         const availableQty = Math.max(it.stock - 1, 0); // Simulate some bookings
-        setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock } }));
+        setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock, checked: true } }));
       }
     } catch (error) {
       // Fallback for sample data when API is unavailable
       const availableQty = Math.max(it.stock - 1, 0); // Simulate some bookings
-      setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock } }));
+      setDatesById((m)=>({ ...m, [it.id]: { ...d, availableQty, totalStock: it.stock, checked: true } }));
     }
   };
 
@@ -318,24 +399,33 @@ const Rent = () => {
                     <div className="sub">₹{it.daily_price}/day • {it.location || 'N/A'}</div>
                     <p className="desc">{it.description || 'No description provided.'}</p>
                     <div className="grid two">
-                      <div className="field"><label>Start</label><input type="date" value={(datesById[it.id]?.start)||iso(today)} onChange={(e)=>updateDate(it.id,'start',e.target.value)} /></div>
-                      <div className="field"><label>End</label><input type="date" value={(datesById[it.id]?.end)||iso(today)} onChange={(e)=>updateDate(it.id,'end',e.target.value)} /></div>
+                      <div className="field"><label>Start</label><input type="date" value={(datesById[it.id]?.start)||iso(today)} min={iso(today)} onChange={(e)=>updateDate(it.id,'start',e.target.value)} /></div>
+                      <div className="field"><label>End</label><input type="date" value={(datesById[it.id]?.end)||iso(today)} min={(datesById[it.id]?.start)||iso(today)} onChange={(e)=>updateDate(it.id,'end',e.target.value)} /></div>
                     </div>
                     <div className="actions">
                       <button className="btn" onClick={()=>checkAvailability(it)}>Check Availability</button>
                       {(() => {
-                        const realTimeAvail = getRealTimeAvailability(it);
-                        const isAvailable = realTimeAvail.availableQty > 0;
                         const d = datesById[it.id];
-                        
+                        if (!d?.checked) return null; // Only show result after explicit check
+
+                        const realTimeAvail = getRealTimeAvailability(it);
+                        const inWindow = isWithinAvailabilityWindow(it, d.start, d.end);
+                        const hasStock = realTimeAvail.availableQty > 0;
+
+                        if (inWindow && hasStock) {
+                          return (
+                            <button 
+                              className="btn primary" 
+                              onClick={()=>addToCart(it)}
+                            >
+                              Add to Cart
+                            </button>
+                          );
+                        }
                         return (
-                          <button 
-                            className={`btn ${isAvailable ? 'primary' : 'secondary'}`} 
-                            onClick={()=>addToCart(it)}
-                            disabled={!isAvailable}
-                          >
-                            {isAvailable ? 'Add to Cart' : 'Out of Stock'}
-                          </button>
+                          <div className="muted" style={{ marginLeft: 8 }}>
+                            Not available, please select other dates
+                          </div>
                         );
                       })()}
                     </div>
@@ -344,13 +434,11 @@ const Rent = () => {
                     {(() => {
                       const realTimeAvail = getRealTimeAvailability(it);
                       const d = datesById[it.id];
+                      const adjusted = getAdjustedAvailabilityWindow(it);
                       
                       if (typeof realTimeAvail.availableQty === 'number') {
                         return (
                           <div className="availability-info">
-                            <div className="muted">
-                              <strong>Available:</strong> {realTimeAvail.availableQty} of {realTimeAvail.totalStock} units
-                            </div>
                             {realTimeAvail.cartReserved > 0 && (
                               <div className="muted" style={{color: '#f59e0b'}}>
                                 {realTimeAvail.cartReserved} reserved in cart
@@ -366,9 +454,9 @@ const Rent = () => {
                                 Next available: {new Date(d.nextAvailableDate).toLocaleDateString()}
                               </div>
                             )}
-                            {it.availability_start && it.availability_end && (
+                            {(it.availability_start && it.availability_end) && (
                               <div className="muted" style={{fontSize: '12px'}}>
-                                Equipment available: {new Date(it.availability_start).toLocaleDateString()} - {new Date(it.availability_end).toLocaleDateString()}
+                                Equipment available: {new Date((adjusted?.start ?? new Date(it.availability_start))).toLocaleDateString()} - {new Date((adjusted?.end ?? new Date(it.availability_end))).toLocaleDateString()}
                               </div>
                             )}
                           </div>
